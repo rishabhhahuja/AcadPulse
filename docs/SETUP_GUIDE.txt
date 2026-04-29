@@ -1,0 +1,417 @@
+╔══════════════════════════════════════════════════════════════════╗
+║              ACADPULSE — COMPLETE SETUP GUIDE                    ║
+║         Intelligent Student Attendance & Analytics System        ║
+╚══════════════════════════════════════════════════════════════════╝
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ PHASE 1: SYSTEM ARCHITECTURE (Understanding the Design)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ LAYERED ARCHITECTURE (3-Tier):
+ ┌──────────────────────────────────────────────────────────┐
+ │  LAYER 1: UI (Presentation)                              │
+ │  Files: LoginScreen, MainFrame, DashboardPanel,          │
+ │         StudentPanel, AttendancePanel, MarksPanel,       │
+ │         AnalyticsPanel, ReportPanel                      │
+ │  Role: What the user sees and interacts with             │
+ ├──────────────────────────────────────────────────────────┤
+ │  LAYER 2: Business Logic (Service)                       │
+ │  Files: AuthService, StudentService, AttendanceService,  │
+ │         MarksService, AnalyticsService                   │
+ │  Role: Validation, rules, calculations                   │
+ ├──────────────────────────────────────────────────────────┤
+ │  LAYER 3: Database (DAO + DB)                            │
+ │  Files: UserDAO, StudentDAO, SubjectDAO,                 │
+ │         AttendanceDAO, MarksDAO, DBConnection,           │
+ │         DatabaseInitializer                              │
+ │  Role: All SQL queries and database operations           │
+ └──────────────────────────────────────────────────────────┘
+
+ MODULES:
+  ┌─────────────────────┬──────────────────────────────────────┐
+  │ Student Management  │ Add/Edit/Delete/Search students       │
+  │ Attendance Module   │ Mark daily attendance per subject     │
+  │ Marks Management    │ Record exam results by type           │
+  │ Analytics Engine    │ Weak subjects, alerts, charts         │
+  │ Report Generation   │ TXT report export                     │
+  └─────────────────────┴──────────────────────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ER DIAGRAM (Entity Relationship)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  [users]            [students]         [subjects]
+  ─────────          ──────────         ──────────
+  id (PK)            id (PK)            id (PK)
+  username           student_id         subject_name
+  password           name               subject_code
+  role               email              class_name
+  full_name          phone
+                     class_name
+                     section
+                     gender
+
+        students ────────────────────────── subjects
+             │                                 │
+             │          [attendance]            │
+             └──────────────────────────────────┘
+                        id (PK)
+                        student_id (FK→students)
+                        subject_id (FK→subjects)
+                        date
+                        status (PRESENT/ABSENT/LATE)
+                        marked_by (FK→users)
+                        UNIQUE(student_id, subject_id, date)
+
+             │          [marks]                 │
+             └──────────────────────────────────┘
+                        id (PK)
+                        student_id (FK→students)
+                        subject_id (FK→subjects)
+                        exam_type
+                        marks_obtained
+                        total_marks
+                        exam_date
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ FLOWCHARTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ LOGIN FLOW:
+  [Start App] → [Show LoginScreen]
+       ↓
+  [User enters username + password]
+       ↓
+  [Click Sign In]
+       ↓
+  [Validate: fields not empty?] → NO → [Show error]
+       ↓ YES
+  [AuthService.login()] → [UserDAO.authenticate()]
+       ↓
+  [User found in DB?] → NO → [Shake window, show error]
+       ↓ YES
+  [Save to AuthService.currentUser]
+       ↓
+  [Open MainFrame] → [Show DashboardPanel]
+
+ MARK ATTENDANCE FLOW:
+  [Go to Attendance Panel]
+       ↓
+  [Select Class + Subject + Date]
+       ↓
+  [Click Load Students]
+       ↓
+  [StudentService.getStudentsByClass()] → load into table
+       ↓
+  [For each student: default status = PRESENT]
+       ↓
+  [Teacher clicks row to toggle: PRESENT→ABSENT→LATE→PRESENT]
+       ↓
+  [Click Save All Attendance]
+       ↓
+  [For each row: create Attendance object]
+       ↓
+  [AttendanceDAO.markAttendance() — INSERT OR REPLACE]
+       ↓
+  [Show success message]
+
+ ENTER MARKS FLOW:
+  [Go to Marks Panel]
+       ↓
+  [Select Student + Subject + Exam Type]
+       ↓
+  [Enter Marks Obtained + Total Marks]
+       ↓
+  [Grade auto-previews as you type]
+       ↓
+  [Click Save]
+       ↓
+  [MarksService.addMarks() — validate]
+       ↓
+  [Validation pass?] → NO → [Show error message]
+       ↓ YES
+  [MarksDAO.addMarks() — INSERT into DB]
+       ↓
+  [Refresh table, show success]
+
+ GENERATE REPORT FLOW:
+  [Go to Reports Panel]
+       ↓
+  [Choose report type: Student / Class / Full]
+       ↓
+  [Select student or class from dropdown]
+       ↓
+  [Click Generate button]
+       ↓
+  [SwingWorker runs in background]
+       ↓
+  [ReportGenerator.generateStudentReport()]
+       ↓
+  [Fetch student, marks, attendance from DB]
+       ↓
+  [Build formatted text with sections + charts]
+       ↓
+  [Write to reports/Report_STU001_20240615.txt]
+       ↓
+  [Show preview in right panel]
+       ↓
+  [Ask: "Open file now?"] → YES → [Desktop.open()]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ PHASE 2: PROJECT SETUP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ PREREQUISITES:
+  ✓ Java JDK 17 or higher
+  ✓ Eclipse IDE (2023+) OR IntelliJ IDEA (Community or Ultimate)
+  ✓ SQLite JDBC Driver JAR
+
+ DOWNLOAD SQLite JDBC DRIVER:
+  URL: https://github.com/xerial/sqlite-jdbc/releases
+  File: sqlite-jdbc-3.45.3.0.jar (or latest version)
+  Save it anywhere — you'll add it to the project.
+
+ ─── SETUP IN ECLIPSE ──────────────────────────────────────────
+
+  Step 1: Create a new Java Project
+    File → New → Java Project
+    Project name: AcadPulse
+    JRE: JavaSE-17 (or your installed JDK)
+    Click Finish
+
+  Step 2: Create the folder structure
+    Right-click src → New → Package → com.acadpulse.db
+    Repeat for: com.acadpulse.model, .dao, .service, .ui, .util, .main
+
+  Step 3: Add all Java files
+    Copy each .java file from the src folder
+    into the corresponding package in your Eclipse project
+
+  Step 4: Add SQLite JDBC JAR
+    Right-click project → Properties
+    → Java Build Path → Libraries tab
+    → Add External JARs
+    → Browse and select sqlite-jdbc-3.xx.x.jar
+    → Apply and Close
+
+  Step 5: Create a "reports" folder
+    Right-click project → New → Folder → reports
+
+  Step 6: Run the application
+    Right-click Main.java → Run As → Java Application
+
+ ─── SETUP IN INTELLIJ ─────────────────────────────────────────
+
+  Step 1: Create a new Java project
+    File → New → Project → Java
+    JDK: 17 or higher
+    Project name: AcadPulse
+
+  Step 2: Create package structure
+    Right-click src → New → Package → com.acadpulse.db
+    Repeat for all packages
+
+  Step 3: Add all Java files to their packages
+
+  Step 4: Add SQLite JDBC JAR
+    File → Project Structure (Ctrl+Alt+Shift+S)
+    → Modules → Dependencies → + → JARs or directories
+    → Select sqlite-jdbc-3.xx.x.jar
+    → OK → Apply
+
+  Step 5: Run Main.java
+    Right-click Main.java → Run 'Main.main()'
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ FOLDER STRUCTURE (MVC Format)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  AcadPulse/
+  ├── src/
+  │   └── com/acadpulse/
+  │       ├── db/                  ← Database Layer
+  │       │   ├── DBConnection.java
+  │       │   └── DatabaseInitializer.java
+  │       ├── model/               ← Data Models (M in MVC)
+  │       │   ├── User.java
+  │       │   ├── Student.java
+  │       │   ├── Subject.java
+  │       │   ├── Attendance.java
+  │       │   └── Marks.java
+  │       ├── dao/                 ← Data Access Objects
+  │       │   ├── UserDAO.java
+  │       │   ├── StudentDAO.java
+  │       │   ├── SubjectDAO.java
+  │       │   ├── AttendanceDAO.java
+  │       │   └── MarksDAO.java
+  │       ├── service/             ← Business Logic (Controller)
+  │       │   ├── AuthService.java
+  │       │   ├── StudentService.java
+  │       │   ├── AttendanceService.java
+  │       │   ├── MarksService.java
+  │       │   └── AnalyticsService.java
+  │       ├── ui/                  ← Swing GUI (View in MVC)
+  │       │   ├── LoginScreen.java
+  │       │   ├── MainFrame.java
+  │       │   ├── DashboardPanel.java
+  │       │   ├── StudentPanel.java
+  │       │   ├── AttendancePanel.java
+  │       │   ├── MarksPanel.java
+  │       │   ├── AnalyticsPanel.java
+  │       │   └── ReportPanel.java
+  │       ├── util/                ← Helpers
+  │       │   ├── UITheme.java
+  │       │   ├── ValidationUtil.java
+  │       │   └── ReportGenerator.java
+  │       └── main/
+  │           └── Main.java        ← Entry Point
+  ├── lib/
+  │   └── sqlite-jdbc-3.45.x.x.jar
+  ├── reports/                     ← Generated report files
+  └── acadpulse.db                 ← Auto-created SQLite database
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ PHASE 3: DATABASE SQL (Reference)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ These SQL statements are in DatabaseInitializer.java.
+ They run automatically when you start the app.
+ Provided here for reference:
+
+ -- Users table
+ CREATE TABLE IF NOT EXISTS users (
+   id         INTEGER PRIMARY KEY AUTOINCREMENT,
+   username   TEXT NOT NULL UNIQUE,
+   password   TEXT NOT NULL,
+   role       TEXT NOT NULL DEFAULT 'TEACHER',
+   full_name  TEXT,
+   created_at TEXT DEFAULT (datetime('now'))
+ );
+
+ -- Students table
+ CREATE TABLE IF NOT EXISTS students (
+   id               INTEGER PRIMARY KEY AUTOINCREMENT,
+   student_id       TEXT NOT NULL UNIQUE,
+   name             TEXT NOT NULL,
+   email            TEXT,
+   phone            TEXT,
+   class_name       TEXT NOT NULL,
+   section          TEXT NOT NULL DEFAULT 'A',
+   enrollment_date  TEXT DEFAULT (date('now')),
+   gender           TEXT DEFAULT 'Other',
+   address          TEXT
+ );
+
+ -- Subjects table
+ CREATE TABLE IF NOT EXISTS subjects (
+   id            INTEGER PRIMARY KEY AUTOINCREMENT,
+   subject_name  TEXT NOT NULL,
+   subject_code  TEXT NOT NULL UNIQUE,
+   class_name    TEXT NOT NULL
+ );
+
+ -- Attendance table
+ CREATE TABLE IF NOT EXISTS attendance (
+   id          INTEGER PRIMARY KEY AUTOINCREMENT,
+   student_id  INTEGER NOT NULL,
+   subject_id  INTEGER NOT NULL,
+   date        TEXT NOT NULL,
+   status      TEXT NOT NULL DEFAULT 'PRESENT',
+   marked_by   INTEGER,
+   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+   FOREIGN KEY (subject_id) REFERENCES subjects(id),
+   UNIQUE(student_id, subject_id, date)
+ );
+
+ -- Marks table
+ CREATE TABLE IF NOT EXISTS marks (
+   id              INTEGER PRIMARY KEY AUTOINCREMENT,
+   student_id      INTEGER NOT NULL,
+   subject_id      INTEGER NOT NULL,
+   exam_type       TEXT NOT NULL,
+   marks_obtained  REAL NOT NULL,
+   total_marks     REAL NOT NULL DEFAULT 100,
+   exam_date       TEXT DEFAULT (date('now')),
+   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+   FOREIGN KEY (subject_id) REFERENCES subjects(id)
+ );
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ DEFAULT LOGIN CREDENTIALS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Admin Account:
+    Username: admin
+    Password: admin123
+    Role:     ADMIN (full access)
+
+  Teacher Account:
+    Username: teacher
+    Password: teacher123
+    Role:     TEACHER (standard access)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ HOW TO TEST THE APP (Quick Start)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ 1. Start the application (Run Main.java)
+ 2. Login with: admin / admin123
+ 3. Click "👥 Students" in the sidebar
+ 4. Add 3-4 students in Class 10, Section A
+ 5. Click "📋 Attendance" in the sidebar
+    - Select: Class 10, Mathematics, today's date
+    - Click "Load Students"
+    - Toggle some to ABSENT, some to LATE
+    - Click "Save All Attendance"
+ 6. Click "📝 Marks" in the sidebar
+    - Select a student and subject
+    - Choose MIDTERM, enter marks like 78 / 100
+    - Click Save, repeat for other students
+ 7. Click "📊 Analytics" in the sidebar
+    - Select a student from dropdown
+    - Click "Analyze" to see charts and alerts
+ 8. Click "📄 Reports" in the sidebar
+    - Select the same student
+    - Click "Generate Student Report"
+    - See the preview and open the .txt file
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ TROUBLESHOOTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ Problem: "SQLite JDBC Driver not found!"
+ Fix:     Add sqlite-jdbc.jar to Build Path (see Step 4 above)
+
+ Problem: "No students found" in Attendance panel
+ Fix:     First add students in the Students panel
+
+ Problem: Subjects don't appear for a class
+ Fix:     Subjects are seeded for Class 10 and Class 11 only.
+          Add students in those classes, or add subjects manually
+          via the subjects table in your SQLite browser.
+
+ Problem: Charts appear empty
+ Fix:     You need to have marks records entered first.
+          Go to Marks panel and enter some exam results.
+
+ Problem: Reports folder not found
+ Fix:     The "reports" folder is created automatically. Check the
+          folder where your project root is (same as acadpulse.db).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ FILE COUNT SUMMARY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Database Layer   : 2 files  (DBConnection, DatabaseInitializer)
+  Models           : 5 files  (User, Student, Subject, Attendance, Marks)
+  DAO Layer        : 5 files  (User, Student, Subject, Attendance, Marks)
+  Service Layer    : 5 files  (Auth, Student, Attendance, Marks, Analytics)
+  UI Layer         : 8 files  (Login, MainFrame, 6 panels)
+  Utilities        : 3 files  (UITheme, ValidationUtil, ReportGenerator)
+  Entry Point      : 1 file   (Main)
+  ───────────────────────────────────
+  TOTAL            : 29 Java files
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ AcadPulse — Built with ♥ using Java Swing + SQLite
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
